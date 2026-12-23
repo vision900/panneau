@@ -31,10 +31,10 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 <section><h2>Mes messages</h2><label class="row"><input type="checkbox" id="seq"> <b>Lire plusieurs messages à la suite</b></label><p id="seqhelp" hidden>Cochez les cases voulues : elles défileront de haut en bas.</p><div id="tabs"></div><button id="add">+ Ajouter une case</button></section>
 <section><h2><label for="txt">Message choisi</label></h2>
 <textarea id="txt" rows="2" dir="auto" placeholder="Écrivez le message ici (Ctrl+V pour coller)"></textarea>
-<div class="row"><button id="tr">Traduire en arabe</button><button id="clear">Vider la case</button></div>
+<div class="row"><button id="tr">Traduire en arabe</button><button id="tren">Traduire en anglais</button><button id="clear">Vider la case</button></div>
 <div id="trad" hidden><p id="ar" dir="rtl" lang="ar"></p>
 <div class="row"><button id="keep">Ajouter dans une case libre</button><button id="replace">Remplacer le texte français</button></div>
-<small>Traduction automatique : à faire relire par quelqu'un qui lit l'arabe.</small></div>
+<small id="note"></small></div>
 <p id="trmsg" role="status"></p>
 <canvas id="led"></canvas>
 <div class="row"><label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
@@ -278,7 +278,7 @@ function free(){
   return i;
 }
 // si le traducteur de Chrome ne répond pas, on passe au service en ligne
-function chromeArabic(text,pair){
+function chromeTranslate(text,pair){
   return new Promise((ok,no)=>{
     let timer;const stop=new AbortController();
     const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{stop.abort();no(new Error('pas de réponse'))},ms)};
@@ -290,24 +290,27 @@ function chromeArabic(text,pair){
     })().then(v=>{clearTimeout(timer);ok(v)},e=>{clearTimeout(timer);no(e)});
   });
 }
-async function toArabic(text){
-  const pair={sourceLanguage:'fr',targetLanguage:'ar'};
+async function translate(text,lang){
+  const pair={sourceLanguage:'fr',targetLanguage:lang};
   if('Translator' in self){
-    try{return await chromeArabic(text,pair)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
+    try{return await chromeTranslate(text,pair)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
   }
   $('trmsg').textContent='Traduction en ligne…';
-  const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|ar&q='+encodeURIComponent(text),{signal:AbortSignal.timeout(10000)});
+  const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|'+lang+'&q='+encodeURIComponent(text),{signal:AbortSignal.timeout(10000)});
   const j=await r.json();
   if(+j.responseStatus!==200)throw new Error(j.responseDetails||'service indisponible');
   return j.responseData.translatedText;
 }
-$('tr').onclick=async()=>{
+const translateTo=async lang=>{
   const text=$('txt').value.trim();
   if(!text){$('trmsg').textContent='Écrivez d’abord un message en français.';return}
   noTrad();const mine=ticket;$('trmsg').textContent='Traduction…';
-  try{const ar=await toArabic(text);if(mine!==ticket)return;$('ar').textContent=ar;$('trad').hidden=false;$('trmsg').textContent=''}
+  try{const out=await translate(text,lang);if(mine!==ticket)return;
+    const box=$('ar');box.textContent=out;box.lang=lang;box.dir=lang==='ar'?'rtl':'ltr';box.style.textAlign=lang==='ar'?'right':'left';
+    $('note').textContent=`Traduction automatique : à faire relire par quelqu'un qui lit ${lang==='ar'?"l'arabe":"l'anglais"}.`;$('trad').hidden=false;$('trmsg').textContent=''}
   catch(e){log('traduction : '+e.message);if(mine===ticket)$('trmsg').textContent='Traduction impossible pour le moment. Vérifiez la connexion internet.'}
 };
+$('tr').onclick=()=>translateTo('ar');$('tren').onclick=()=>translateTo('en');
 $('keep').onclick=()=>{const ar=$('ar').textContent,i=free();S.msgs[i]=ar;S.colors[i]=S.colors[S.cur];S.cur=i;change()};
 $('replace').onclick=()=>{const ar=$('ar').textContent;$('txt').value=ar;edit(ar)};
 $('add').onclick=()=>{S.colors[S.msgs.push('')-1]='#ffff00';S.cur=S.msgs.length-1;change();$('txt').focus()};
