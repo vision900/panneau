@@ -12,7 +12,7 @@ section,details{background:#fff;border:1px solid #0002;border-radius:14px;paddin
 button,textarea,input,select{font:inherit;color:inherit;background:#f7f7f5;border:1px solid #8888;border-radius:10px;padding:10px 14px}
 button{cursor:pointer}button:hover:enabled{border-color:#e8590c}button:disabled{opacity:.45;cursor:default}
 #tabs{display:grid;gap:8px;margin-bottom:10px}
-#tabs button{display:flex;gap:12px;text-align:left;min-height:46px;overflow-wrap:anywhere}
+.line{display:flex;gap:8px;align-items:center}.line input{width:22px;height:22px}#tabs button{flex:1;display:flex;gap:12px;text-align:left;min-height:46px;overflow-wrap:anywhere}
 #tabs b{opacity:.5;min-width:1.4em}#tabs span{flex:1}#tabs .vide{opacity:.45;font-style:italic}
 #tabs button[aria-pressed=true]{border:3px solid #e8590c;padding:8px 12px}
 textarea{width:100%;font-size:24px;resize:vertical}
@@ -28,7 +28,7 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 </style></head><body><main>
 <header><h1>Messages du panneau</h1><div class="head"><span id="bt" role="status"></span><button id="connect">Connecter le panneau</button></div></header>
 <div class="cols">
-<section><h2>Mes messages</h2><div id="tabs"></div><button id="add">+ Ajouter une case</button></section>
+<section><h2>Mes messages</h2><label class="row"><input type="checkbox" id="seq"> <b>Lire plusieurs messages à la suite</b></label><p id="seqhelp" hidden>Cochez les cases voulues : elles défileront de haut en bas.</p><div id="tabs"></div><button id="add">+ Ajouter une case</button></section>
 <section><h2><label for="txt">Message choisi</label></h2>
 <textarea id="txt" rows="2" dir="auto" placeholder="Écrivez le message ici (Ctrl+V pour coller)"></textarea>
 <div class="row"><button id="tr">Traduire en arabe</button><button id="clear">Vider la case</button></div>
@@ -45,7 +45,7 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 <li>Allumez le panneau, et le Bluetooth de l'ordinateur.</li>
 <li>Cliquez sur <b>Connecter le panneau</b>, puis choisissez <b>iledcolor…</b> dans la petite liste.</li>
 <li>Cliquez sur un message à gauche. Pour le modifier, écrivez dans la grande case : c'est enregistré tout seul.</li>
-<li>Cliquez sur <b>Envoyer au panneau</b>.</li></ol></details>
+<li>Cliquez sur <b>Envoyer au panneau</b>.</li></ol><p>Pour enchaîner plusieurs messages : cochez <b>Lire plusieurs messages à la suite</b>, puis les messages voulus.</p></details>
 <details><summary>En cas de problème</summary>
 <p><b>Pas de Bluetooth sur l'ordinateur ?</b> Allumez-le dans les réglages de Windows. S'il n'y en a pas du tout, il faut une petite clé USB Bluetooth (version 4.0 ou plus).</p>
 <p><b>Le panneau n'est pas dans la liste ?</b> Rapprochez l'ordinateur et fermez l'application iLED Color sur les téléphones.</p>
@@ -56,14 +56,29 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 <script>
 'use strict';
 const W=128,H=16,KEY='panneau-pc-v1',$=id=>document.getElementById(id);
-let S={msgs:['Bienvenue à tous','أهلا وسهلا','Distribution en cours','Merci de patienter','Distribution terminée','Merci et à bientôt','Bonne journée à tous','','',''],colors:['#ffff00','#00ff00','#00ffff','#ffffff','#ff0000','#ffff00','#00ffff','#ffff00','#ffff00','#ffff00'],cur:0,speed:10,method:'gif'};
+let S={msgs:['Bienvenue à tous','أهلا وسهلا','Distribution en cours','Merci de patienter','Distribution terminée','Merci et à bientôt','Bonne journée à tous','','',''],colors:['#ffff00','#00ff00','#00ffff','#ffffff','#ff0000','#ffff00','#00ffff','#ffff00','#ffff00','#ffff00'],cur:0,speed:10,seq:false,on:[],method:'gif'};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 /* ---- dessin du texte ---- */
 let strip,tw,rtl,off=0,last=0;
+let parts=[];
+const playlist=()=>S.msgs.map((m,i)=>i).filter(i=>S.on[i]&&S.msgs[i].trim());
 function render(){
-  const t=S.msgs[S.cur].replace(/\s+/g,' ').trim()||' ';
+  // chaque message garde sa couleur et son sens de défilement
+  parts=(S.seq?playlist():[]).map(i=>{shape(S.msgs[i]);return{strip,tw,rtl,color:S.colors[i]||'#ffff00'}});
+  if(!parts.length){shape(S.msgs[S.cur]);parts=[{strip,tw,rtl,color:S.colors[S.cur]||'#ffff00'}]}
+  off=0;
+}
+const total=()=>parts.reduce((a,p)=>a+W+p.tw,0);
+function view(o){
+  for(const p of parts){
+    if(o<W+p.tw){({strip,tw,rtl}=p);return{pix:scrollFrame(o),color:p.color}}
+    o-=W+p.tw;
+  }
+}
+function shape(text){
+  const t=text.replace(/\s+/g,' ').trim()||' ';
   rtl=/^[^A-Za-zÀ-ÿ]*[\u0590-\u08FF]/.test(t);
   const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
   const font=s=>`bold ${s}px Arial, sans-serif`;
@@ -75,7 +90,6 @@ function render(){
   x.fillText(t,1,n.actualBoundingBoxAscent+.5);
   const d=x.getImageData(0,0,tw,H).data;
   strip=Array.from({length:tw*H},(_,i)=>d[i*4+3]>100?1:0);
-  off=0;
 }
 function frame(left){
   const p=new Uint8Array(W*H);
@@ -85,27 +99,30 @@ function frame(left){
 const scrollFrame=o=>frame(rtl?o-tw:W-o);
 
 /* ---- GIF ---- */
-function lzw(px){
-  const out=[];let acc=0,n=0,size=3,next=6,dict=new Map();
+function lzw(px,m=2){
+  const clear=1<<m,out=[];let acc=0,n=0,size=m+1,next=clear+2,dict=new Map();
   const put=c=>{acc|=c<<n;n+=size;while(n>=8){out.push(acc&255);acc>>>=8;n-=8}};
-  put(4);let cur=px[0];
+  put(clear);let cur=px[0];
   for(let i=1;i<px.length;i++){
-    const k=px[i],key=cur*4+k,v=dict.get(key);
+    const k=px[i],key=cur*clear+k,v=dict.get(key);
     if(v!==undefined){cur=v;continue}
     put(cur);
     if(next<4096){dict.set(key,next++);if(next>(1<<size)&&size<12)size++}
-    else{put(4);dict=new Map();next=6;size=3}
+    else{put(clear);dict=new Map();next=clear+2;size=m+1}
     cur=k;
   }
-  put(cur);put(5);if(n)out.push(acc&255);return out;
+  put(cur);put(clear+1);if(n)out.push(acc&255);return out;
 }
 const rgbOf=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16));
 function gif(frames,color,delay){
   const b=[],s=t=>{for(const c of t)b.push(c.charCodeAt(0))},u=v=>b.push(v&255,v>>8&255);
-  s('GIF89a');u(W);u(H);b.push(0xF1,0,0,0,0,0,...rgbOf(color),0,0,0,0,0,0,33,255,11);s('NETSCAPE2.0');b.push(3,1,0,0,0);
+  const many=Array.isArray(color),m=many?3:2;
+  const table=many?[0,0,0,...color.flatMap(rgbOf)]:[0,0,0,...rgbOf(color)];
+  while(table.length<3<<m)table.push(0);
+  s('GIF89a');u(W);u(H);b.push(many?0xF2:0xF1,0,0,...table,33,255,11);s('NETSCAPE2.0');b.push(3,1,0,0,0);
   for(const f of frames){
-    b.push(33,249,4,4);u(delay);b.push(0,0,44);u(0);u(0);u(W);u(H);b.push(0,2);
-    const d=lzw(f);
+    b.push(33,249,4,4);u(delay);b.push(0,0,44);u(0);u(0);u(W);u(H);b.push(0,m);
+    const d=lzw(f,m);
     for(let i=0;i<d.length;i+=255){const part=d.slice(i,i+255);b.push(part.length,...part)}
     b.push(0);
   }
@@ -136,11 +153,16 @@ function pixels(f,color){
   f.forEach((v,i)=>{if(v)o[i>>1]|=code<<(i%2?0:4)});return o;
 }
 function build(){
-  const color=S.colors[S.cur],delay=Math.round(100/S.speed);
-  if(S.method==='gif'){
-    const fr=[];for(let o=0;o<W+tw;o+=2)fr.push(scrollFrame(o));
-    return programme(6,1,gif(fr,color,delay*2),0,4);
+  const color=parts[0].color,delay=Math.round(100/S.speed);
+  if(S.method==='gif'||(S.seq&&parts.length>1)){
+    const colors=[...new Set(parts.map(p=>p.color))],fr=[];
+    for(const p of parts){
+      ({strip,tw,rtl}=p);const n=colors.indexOf(p.color)+1;
+      for(let o=0;o<W+tw;o+=2)fr.push(colors.length>1?scrollFrame(o).map(v=>v*n):scrollFrame(o));
+    }
+    return programme(6,1,gif(fr,colors.length>1?colors:colors[0],delay*2),0,4);
   }
+  ({strip,tw,rtl}=parts[0]);
   // le panneau fait défiler lui-même des pages de la largeur de l'écran
   const n=Math.ceil(tw/W),pages=[];
   for(let k=0;k<n;k++)pages.push(pixels(frame(rtl?W*(k+1)-tw:-W*k),color));
@@ -157,7 +179,7 @@ function log(t){lines.push(new Date().toLocaleTimeString('fr-FR')+' '+t);if(line
 const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join(' ');
 const say=t=>{$('status').textContent=t;log(t)};
 const linked=()=>!!(device&&device.gatt.connected&&c2);
-function buttons(){$('send').disabled=busy||!linked()||!S.msgs[S.cur].trim();$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'Connecter le panneau'}
+function buttons(){const many=S.seq?playlist().length:0;$('send').disabled=busy||!linked()||(S.seq?!many:!S.msgs[S.cur].trim());$('send').textContent=S.seq?(many?`Envoyer les ${many} message${many>1?'s':''} à la suite`:'Cochez des messages à gauche'):'Envoyer au panneau';$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'Connecter le panneau'}
 function onNotify(e){
   const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   log('reçu '+hex(d));
@@ -230,9 +252,9 @@ async function send(){
 
 /* ---- écran ---- */
 function draw(ts){
-  if(ts-last>1000/(S.speed*2)){last=ts;off=(off+1)%(W+tw);
-    const g=$('led').getContext('2d'),p=scrollFrame(off);g.fillStyle='#000';g.fillRect(0,0,W*8,H*8);
-    for(let i=0;i<p.length;i++){g.fillStyle=p[i]?S.colors[S.cur]:'#222';g.beginPath();g.arc(i%W*8+4,(i/W|0)*8+4,3,0,7);g.fill()}
+  if(ts-last>1000/(S.speed*2)){last=ts;off=(off+1)%total();
+    const g=$('led').getContext('2d'),v=view(off),p=v.pix;g.fillStyle='#000';g.fillRect(0,0,W*8,H*8);
+    for(let i=0;i<p.length;i++){g.fillStyle=p[i]?v.color:'#222';g.beginPath();g.arc(i%W*8+4,(i/W|0)*8+4,3,0,7);g.fill()}
   }
   requestAnimationFrame(draw);
 }
@@ -240,7 +262,11 @@ function tabs(){
   $('tabs').replaceChildren(...S.msgs.map((m,i)=>{
     const b=document.createElement('button'),n=document.createElement('b'),t=document.createElement('span');
     n.textContent=i+1;t.textContent=m||'Case vide';t.dir='auto';if(!m)t.className='vide';
-    b.append(n,t);b.setAttribute('aria-pressed',i==S.cur);b.onclick=()=>{if(busy)return;S.cur=i;change()};return b}));
+    b.append(n,t);b.setAttribute('aria-pressed',i==S.cur);b.onclick=()=>{if(busy)return;S.cur=i;change()};
+    const line=document.createElement('div');line.className='line';
+    if(S.seq){const c=document.createElement('input');c.type='checkbox';c.checked=!!S.on[i]&&!!m.trim();c.disabled=!m.trim();c.setAttribute('aria-label','Inclure le message '+(i+1));
+      c.onchange=()=>{if(busy){c.checked=!c.checked;return}S.on[i]=c.checked;render();save();buttons()};line.append(c)}
+    line.append(b);return line}));
 }
 let ticket=0;
 function noTrad(){ticket++;$('trad').hidden=true;$('trmsg').textContent=''}
@@ -288,7 +314,9 @@ $('add').onclick=()=>{S.colors[S.msgs.push('')-1]='#ffff00';S.cur=S.msgs.length-
 $('led').width=W*8;$('led').height=H*8;
 $('txt').oninput=e=>edit(e.target.value);
 $('clear').onclick=()=>{$('txt').value='';edit('');$('txt').focus()};
-$('color').onchange=e=>{S.colors[S.cur]=e.target.value;save()};
+$('color').onchange=e=>{S.colors[S.cur]=e.target.value;render();save()};
+$('seq').checked=S.seq;$('seqhelp').hidden=!S.seq;
+$('seq').onchange=e=>{S.seq=e.target.checked;$('seqhelp').hidden=!S.seq;tabs();render();save();buttons()};
 $('speed').value=S.speed;$('speed').oninput=e=>{S.speed=+e.target.value;save()};
 $('method').value=S.method;$('method').onchange=e=>{S.method=e.target.value;save()};
 $('connect').onclick=connect;$('send').onclick=send;
