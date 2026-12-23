@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Messages du panneau LED</title>
+<link rel="manifest" href="app.webmanifest"><meta name="theme-color" content="#e8590c">
 <style>
 *{box-sizing:border-box}body{font:17px system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2;color:#161616}
 main{max-width:1180px;margin:auto}h1{font-size:28px;margin:0}h2{font-size:18px;margin:0 0 12px}
@@ -26,11 +27,11 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 @media(prefers-color-scheme:dark){body{background:#151515;color:#eee}section,details{background:#1e1e1e;border-color:#fff2}button,textarea,input,select{background:#2a2a2a}}
 [hidden]{display:none!important}
 </style></head><body><main>
-<header><h1>Messages du panneau</h1><div class="head"><span id="bt" role="status"></span><button id="connect">Connecter le panneau</button></div></header>
+<header><h1>Messages du panneau</h1><div class="head"><span id="offline" role="status"></span><button id="install" hidden>Installer sur cet ordinateur</button><span id="bt" role="status"></span><button id="connect">Connecter le panneau</button></div></header>
 <div class="cols">
 <section><h2>Mes messages</h2><label class="row"><input type="checkbox" id="seq"> <b>Lire plusieurs messages à la suite</b></label><p id="seqhelp" hidden>Cochez les cases voulues : elles défileront de haut en bas.</p><div id="tabs"></div><button id="add">+ Ajouter une case</button></section>
 <section><h2><label for="txt">Message choisi</label></h2>
-<textarea id="txt" rows="2" dir="auto" placeholder="Écrivez le message ici (Ctrl+V pour coller)"></textarea>
+<textarea id="txt" maxlength="500" rows="2" dir="auto" placeholder="Écrivez le message ici (Ctrl+V pour coller)"></textarea>
 <div class="row"><button id="tr">Traduire en arabe</button><button id="tren">Traduire en anglais</button><button id="clear">Vider la case</button></div>
 <div id="trad" hidden><p id="ar" dir="rtl" lang="ar"></p>
 <div class="row"><button id="keep">Ajouter dans une case libre</button><button id="replace">Remplacer le texte français</button></div>
@@ -79,7 +80,7 @@ function view(o){
 }
 function shape(text){
   const t=text.replace(/\s+/g,' ').trim()||' ';
-  rtl=/^[^A-Za-zÀ-ÿ]*[\u0590-\u08FF]/.test(t);
+  rtl=/^[^A-Za-zÀ-ÿ]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(t);
   const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
   const font=s=>`bold ${s}px Arial, sans-serif`;
   x.font=font(100);const m=x.measureText(t);
@@ -179,7 +180,7 @@ function log(t){lines.push(new Date().toLocaleTimeString('fr-FR')+' '+t);if(line
 const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join(' ');
 const say=t=>{$('status').textContent=t;log(t)};
 const linked=()=>!!(device&&device.gatt.connected&&c2);
-function buttons(){const many=S.seq?playlist().length:0;$('send').disabled=busy||!linked()||(S.seq?!many:!S.msgs[S.cur].trim());$('send').textContent=S.seq?(many?`Envoyer les ${many} message${many>1?'s':''} à la suite`:'Cochez des messages à gauche'):'Envoyer au panneau';$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'Connecter le panneau'}
+function buttons(){const many=S.seq?playlist().length:0;$('send').disabled=busy||!linked()||(S.seq?!many:!S.msgs[S.cur].trim());$('send').textContent=S.seq?(many?(many>1?`Envoyer les ${many} messages à la suite`:'Envoyer le message coché'):'Cochez des messages à gauche'):'Envoyer au panneau';$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'Connecter le panneau'}
 function onNotify(e){
   const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   log('reçu '+hex(d));
@@ -197,7 +198,8 @@ function ask(char,bytes,cmd,index){
   });
 }
 async function open(){
-  const server=await device.gatt.connect(),service=await server.getPrimaryService(U('a950'));
+  let timer;const late=new Promise((ok,no)=>{timer=setTimeout(()=>{device.gatt.disconnect();no(Object.assign(new Error('le panneau ne répond pas, vérifiez qu’il est allumé'),{final:true}))},15000)});
+  const server=await Promise.race([device.gatt.connect(),late]).finally(()=>clearTimeout(timer)),service=await server.getPrimaryService(U('a950'));
   c1=await service.getCharacteristic(U('a951'));const c=await service.getCharacteristic(U('a953'));
   await c.startNotifications();c.addEventListener('characteristicvaluechanged',onNotify);
   c2=await service.getCharacteristic(U('a952'));
@@ -252,7 +254,7 @@ async function send(){
 
 /* ---- écran ---- */
 function draw(ts){
-  if(ts-last>1000/(S.speed*2)){last=ts;off=(off+1)%total();
+  if(ts-last>1000/S.speed-8){last=ts;off=(off+1)%total();
     const g=$('led').getContext('2d'),v=view(off),p=v.pix;g.fillStyle='#000';g.fillRect(0,0,W*8,H*8);
     for(let i=0;i<p.length;i++){g.fillStyle=p[i]?v.color:'#222';g.beginPath();g.arc(i%W*8+4,(i/W|0)*8+4,3,0,7);g.fill()}
   }
@@ -278,14 +280,14 @@ function free(){
   return i;
 }
 // si le traducteur de Chrome ne répond pas, on passe au service en ligne
-function chromeTranslate(text,pair){
+function chromeTranslate(text,pair,tell){
   return new Promise((ok,no)=>{
     let timer;const stop=new AbortController();
     const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{stop.abort();no(new Error('pas de réponse'))},ms)};
     arm(6000);
     (async()=>{
       if(await Translator.availability(pair)==='unavailable')throw new Error('langue indisponible');
-      const tr=await Translator.create({...pair,signal:stop.signal,monitor(m){m.addEventListener('downloadprogress',e=>{if(stop.signal.aborted)return;arm(20000);$('trmsg').textContent=`Première fois : téléchargement du traducteur ${Math.round(e.loaded*100)} %`})}});
+      const tr=await Translator.create({...pair,signal:stop.signal,monitor(m){m.addEventListener('downloadprogress',e=>{if(stop.signal.aborted)return;arm(20000);tell(`Première fois : téléchargement du traducteur ${Math.round(e.loaded*100)} %`)})}});
       return tr.translate(text);
     })().then(v=>{clearTimeout(timer);ok(v)},e=>{clearTimeout(timer);no(e)});
   });
@@ -310,13 +312,13 @@ const PHRASES=[
 ['bonne année','Happy New Year','سنة سعيدة']];
 const key=t=>t.normalize('NFC').toLowerCase().replace(/[.!?,;:…]+/g,' ').replace(/\s+/g,' ').trim();
 const ready=(t,lang)=>{const p=PHRASES.find(p=>p[0]===key(t));return p&&p[lang==='en'?1:2]};
-async function translate(text,lang){
+async function translate(text,lang,tell){
   const fixed=ready(text,lang);if(fixed)return fixed;
   const pair={sourceLanguage:'fr',targetLanguage:lang};
   if('Translator' in self){
-    try{return await chromeTranslate(text,pair)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
+    try{return await chromeTranslate(text,pair,tell)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
   }
-  $('trmsg').textContent='Traduction en ligne…';
+  tell('Traduction en ligne…');
   const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|'+lang+'&q='+encodeURIComponent(text),{signal:AbortSignal.timeout(10000)});
   const j=await r.json();
   if(+j.responseStatus!==200)throw new Error(j.responseDetails||'service indisponible');
@@ -326,7 +328,7 @@ const translateTo=async lang=>{
   const text=$('txt').value.trim();
   if(!text){$('trmsg').textContent='Écrivez d’abord un message en français.';return}
   noTrad();const mine=ticket;$('trmsg').textContent='Traduction…';
-  try{const out=await translate(text,lang);if(mine!==ticket)return;
+  try{const out=await translate(text,lang,t=>{if(mine===ticket)$('trmsg').textContent=t});if(mine!==ticket)return;
     const box=$('ar');box.textContent=out;box.lang=lang;box.dir=lang==='ar'?'rtl':'ltr';box.style.textAlign=lang==='ar'?'right':'left';
     $('note').textContent=`${ready(text,lang)?'Formule toute faite':'Traduction automatique'} : à faire relire par quelqu'un qui lit ${lang==='ar'?"l'arabe":"l'anglais"}.`;$('deepl').href=`https://www.deepl.com/translator#fr/${lang}/${encodeURIComponent(text)}`;$('trad').hidden=false;$('trmsg').textContent=''}
   catch(e){log('traduction : '+e.message);if(mine===ticket)$('trmsg').textContent='Traduction impossible pour le moment. Vérifiez la connexion internet.'}
@@ -353,4 +355,17 @@ async function radio(){
   navigator.bluetooth.addEventListener?.('availabilitychanged',e=>show(e.value));
 }
 change();radio();requestAnimationFrame(draw);
+addEventListener('storage',e=>{
+  if(e.key!==KEY||!e.newValue)return;
+  try{Object.assign(S,JSON.parse(e.newValue))}catch(x){return}
+  $('seq').checked=S.seq;$('seqhelp').hidden=!S.seq;$('speed').value=S.speed;$('method').value=S.method;change();
+});
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)
+    .then(()=>{$('offline').textContent='✅ Prêt sans internet'}).catch(e=>log('hors connexion indisponible : '+e.message));
+}
+let invite;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e;$('install').hidden=false});
+addEventListener('appinstalled',()=>{$('install').hidden=true});
+$('install').onclick=async()=>{if(!invite)return;$('install').hidden=true;await invite.prompt();invite=null};
 </script></body></html>
