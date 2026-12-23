@@ -1,67 +1,62 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Messages du panneau LED</title>
-<meta name="claude:search" content="Télécommande Bluetooth pour un panneau LED défilant de 128 sur 16. On choisit un des quatre messages, en français ou en arabe, on voit l'aperçu et on l'envoie au panneau.">
 <style>
-body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#f4f4f2;color:#161616}
-main{max-width:720px;margin:auto}
-@media(prefers-color-scheme:dark){body{background:#151515;color:#eee}textarea,input,select,button{background:#222;color:#eee}}
-textarea,input,select,button{font:inherit;border:1px solid #8888;border-radius:8px;padding:8px}
-canvas{width:100%;background:#000;border-radius:8px;display:block}
-.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
-.tabs button{min-height:56px;overflow-wrap:anywhere}
-.tabs button[aria-pressed=true]{border:3px solid #e8590c}
-textarea{width:100%;box-sizing:border-box;font-size:20px}
-button:disabled{opacity:.45}.big{width:100%;min-height:56px;margin:6px 0;font-size:18px;font-weight:600}
-#send{background:#e8590c;color:#fff;border:0}
-#status{font-weight:600;min-height:1.4em}pre{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto}
-#need{border:3px solid #e8590c;border-radius:12px;padding:0 12px;margin:12px 0;overflow-wrap:anywhere}.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#e8590c;color:#fff;font-weight:600;text-decoration:none}
-summary{padding:12px 0;cursor:pointer}
-.pair{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:6px 0 12px}.pair button{min-height:48px}
-button{touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent}li{margin:6px 0}h1{font-size:24px;margin:0}
-.row{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+*{box-sizing:border-box}body{font:17px system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2;color:#161616}
+main{max-width:1180px;margin:auto}h1{font-size:28px;margin:0}h2{font-size:18px;margin:0 0 12px}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:20px}
+.head{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:minmax(280px,2fr) 3fr;gap:20px;align-items:start}
+@media(max-width:780px){.cols{grid-template-columns:1fr}}
+section,details{background:#fff;border:1px solid #0002;border-radius:14px;padding:18px}details{margin-top:16px}
+button,textarea,input,select{font:inherit;color:inherit;background:#f7f7f5;border:1px solid #8888;border-radius:10px;padding:10px 14px}
+button{cursor:pointer}button:hover:enabled{border-color:#e8590c}button:disabled{opacity:.45;cursor:default}
+#tabs{display:grid;gap:8px;margin-bottom:10px}
+#tabs button{display:flex;gap:12px;text-align:left;min-height:46px;overflow-wrap:anywhere}
+#tabs b{opacity:.5;min-width:1.4em}#tabs span{flex:1}#tabs .vide{opacity:.45;font-style:italic}
+#tabs button[aria-pressed=true]{border:3px solid #e8590c;padding:8px 12px}
+textarea{width:100%;font-size:24px;resize:vertical}
+canvas{width:100%;background:#000;border-radius:10px;display:block;margin:16px 0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0}
+#send{width:100%;min-height:64px;font-size:21px;font-weight:700;background:#e8590c;color:#fff;border:0}
+#status{font-weight:600;min-height:1.4em}
+#trad{border:2px dashed #e8590c;border-radius:12px;padding:12px;margin:10px 0}#ar{font-size:30px;text-align:right;margin:0 0 8px}
+#bt{font-weight:600}#connect{font-weight:700;min-height:48px}
+summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto}li{margin:6px 0}
+@media(prefers-color-scheme:dark){body{background:#151515;color:#eee}section,details{background:#1e1e1e;border-color:#fff2}button,textarea,input,select{background:#2a2a2a}}
+[hidden]{display:none!important}
 </style></head><body><main>
-<h1>Messages du panneau</h1>
-<div id="need" hidden>
-<div id="need-ios"><p><b>Sur iPhone, il faut une application gratuite.</b></p>
-<ol><li><a class="btn" href="https://apps.apple.com/app/id1492822055">Installer Bluefy</a></li>
-<li><button class="copyurl">Copier l'adresse de cette page</button></li>
-<li>Ouvrez <b>Bluefy</b> et collez l'adresse en haut.</li></ol></div>
-<div id="need-other"><p><b>Ouvrez cette page avec Chrome.</b></p><p><button class="copyurl">Copier l'adresse de cette page</button></p></div>
-<p id="url"></p></div>
-<details id="help"><summary>❓ Comment ça marche ?</summary>
-<ol>
-<li>Allumez le panneau et le Bluetooth.</li>
-<li>Touchez <b>Connecter le panneau</b>.</li>
-<li>Une petite liste s'ouvre : touchez le panneau (<b>iledcolor…</b>).</li>
-<li>Choisissez un message, puis <b>Envoyer</b>.</li>
-</ol>
-<p>Pour changer un message : <b>Effacer</b>, puis <b>Coller</b>.</p>
-</details>
-<button class="big" id="connect">1. Connecter le panneau</button>
-<div class="tabs" id="tabs"></div>
-<label for="txt">Message choisi</label>
-<textarea id="txt" rows="2" dir="auto" placeholder="Écrivez ou collez le message ici"></textarea>
-<div class="pair"><button id="paste">Coller</button><button id="clear">Effacer</button></div>
+<header><h1>Messages du panneau</h1><div class="head"><span id="bt" role="status"></span><button id="connect">Connecter le panneau</button></div></header>
+<div class="cols">
+<section><h2>Mes messages</h2><div id="tabs"></div><button id="add">+ Ajouter une case</button></section>
+<section><h2><label for="txt">Message choisi</label></h2>
+<textarea id="txt" rows="2" dir="auto" placeholder="Écrivez le message ici (Ctrl+V pour coller)"></textarea>
+<div class="row"><button id="tr">Traduire en arabe</button><button id="clear">Vider la case</button></div>
+<div id="trad" hidden><p id="ar" dir="rtl" lang="ar"></p>
+<div class="row"><button id="keep">Ajouter dans une case libre</button><button id="replace">Remplacer le texte français</button></div>
+<small>Traduction automatique : à faire relire par quelqu'un qui lit l'arabe.</small></div>
+<p id="trmsg" role="status"></p>
 <canvas id="led"></canvas>
-<button class="big" id="send" disabled>2. Envoyer au panneau</button>
-<p id="status" role="status"></p>
-<details><summary>Couleur et vitesse</summary>
-<div class="row">
-<label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
-<label>Vitesse <input type="range" id="speed" min="4" max="20"></label>
-</div></details>
+<div class="row"><label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
+<label>Vitesse <input type="range" id="speed" min="4" max="20"></label></div>
+<button id="send" disabled>Envoyer au panneau</button>
+<p id="status" role="status"></p></section></div>
+<details><summary>❓ Comment ça marche ?</summary><ol>
+<li>Allumez le panneau, et le Bluetooth de l'ordinateur.</li>
+<li>Cliquez sur <b>Connecter le panneau</b>, puis choisissez <b>iledcolor…</b> dans la petite liste.</li>
+<li>Cliquez sur un message à gauche. Pour le modifier, écrivez dans la grande case : c'est enregistré tout seul.</li>
+<li>Cliquez sur <b>Envoyer au panneau</b>.</li></ol></details>
 <details><summary>En cas de problème</summary>
-<p><b>Le panneau n'est pas dans la liste ?</b> Rapprochez-vous et fermez iLED Color sur les autres téléphones. Sur Android, activez aussi la localisation.</p>
+<p><b>Pas de Bluetooth sur l'ordinateur ?</b> Allumez-le dans les réglages de Windows. S'il n'y en a pas du tout, il faut une petite clé USB Bluetooth (version 4.0 ou plus).</p>
+<p><b>Le panneau n'est pas dans la liste ?</b> Rapprochez l'ordinateur et fermez l'application iLED Color sur les téléphones.</p>
 <p><label>Méthode d'envoi <select id="method"><option value="gif">A (normale)</option><option value="rgb">B (essai)</option><option value="c3">C (essai)</option></select></label></p>
 <p><label><input type="checkbox" id="all"> Montrer tous les appareils Bluetooth</label></p>
-<button id="copy">Copier le journal</button>
-<pre id="log"></pre></details>
+<button id="copy">Copier le journal</button><pre id="log"></pre></details>
 </main>
 <script>
 'use strict';
-const W=128,H=16,KEY='panneau-v2',$=id=>document.getElementById(id);
-let S={msgs:['Bienvenue à tous','أهلا وسهلا','Distribution en cours','Merci et à bientôt'],colors:['#ffff00','#00ff00','#00ffff','#ffffff'],cur:0,speed:10,method:'gif'};
+const W=128,H=16,KEY='panneau-pc-v1',$=id=>document.getElementById(id);
+let S={msgs:['Bienvenue à tous','أهلا وسهلا','Distribution en cours','Merci de patienter','Distribution terminée','Merci et à bientôt','Bonne journée à tous','','',''],colors:['#ffff00','#00ff00','#00ffff','#ffffff','#ff0000','#ffff00','#00ffff','#ffff00','#ffff00','#ffff00'],cur:0,speed:10,method:'gif'};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
@@ -162,7 +157,7 @@ function log(t){lines.push(new Date().toLocaleTimeString('fr-FR')+' '+t);if(line
 const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join(' ');
 const say=t=>{$('status').textContent=t;log(t)};
 const linked=()=>!!(device&&device.gatt.connected&&c2);
-function buttons(){$('send').disabled=busy||!linked()||!S.msgs[S.cur].trim();$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'1. Connecter le panneau'}
+function buttons(){$('send').disabled=busy||!linked()||!S.msgs[S.cur].trim();$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'Connecter le panneau'}
 function onNotify(e){
   const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
   log('reçu '+hex(d));
@@ -186,7 +181,7 @@ async function open(){
   c2=await service.getCharacteristic(U('a952'));
 }
 async function connect(){
-  if(!navigator.bluetooth){say('Ce navigateur ne permet pas le Bluetooth. Utilisez Chrome (Android, Windows) ou Bluefy (iPhone).');return}
+  if(!navigator.bluetooth){say('Ce navigateur ne permet pas le Bluetooth. Ouvrez la page avec Google Chrome.');return}
   busy=true;buttons();
   try{
     const opts=$('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'iledcolor'},{namePrefix:'iLedcolor'},{namePrefix:'iLEDcolor'}]};
@@ -232,6 +227,7 @@ async function send(){
   busy=false;buttons();
 }
 
+
 /* ---- écran ---- */
 function draw(ts){
   if(ts-last>1000/(S.speed*2)){last=ts;off=(off+1)%(W+tw);
@@ -241,29 +237,59 @@ function draw(ts){
   requestAnimationFrame(draw);
 }
 function tabs(){
-  $('tabs').replaceChildren(...S.msgs.map((m,i)=>{const b=document.createElement('button');b.textContent=m||'(vide)';b.dir='auto';b.setAttribute('aria-pressed',i==S.cur);b.onclick=()=>{S.cur=i;change()};return b}));
+  $('tabs').replaceChildren(...S.msgs.map((m,i)=>{
+    const b=document.createElement('button'),n=document.createElement('b'),t=document.createElement('span');
+    n.textContent=i+1;t.textContent=m||'Case vide';t.dir='auto';if(!m)t.className='vide';
+    b.append(n,t);b.setAttribute('aria-pressed',i==S.cur);b.onclick=()=>{if(busy)return;S.cur=i;change()};return b}));
 }
-function change(){$('txt').value=S.msgs[S.cur];$('color').value=S.colors[S.cur];tabs();render();save();buttons()}
+let ticket=0;
+function noTrad(){ticket++;$('trad').hidden=true;$('trmsg').textContent=''}
+function change(){noTrad();$('txt').value=S.msgs[S.cur];$('color').value=S.colors[S.cur]||'#ffff00';tabs();render();save();buttons()}
+const edit=v=>{noTrad();S.msgs[S.cur]=v;tabs();render();save();buttons()};
+function free(){
+  let i=S.msgs.findIndex(m=>!m.trim());
+  if(i<0){i=S.msgs.push('')-1;S.colors[i]='#ffff00'}
+  return i;
+}
+async function toArabic(text){
+  const pair={sourceLanguage:'fr',targetLanguage:'ar'};
+  if('Translator' in self){
+    try{
+      if(await Translator.availability(pair)!=='unavailable'){
+        const tr=await Translator.create({...pair,monitor(m){m.addEventListener('downloadprogress',e=>{$('trmsg').textContent=`Première fois : téléchargement du traducteur ${Math.round(e.loaded*100)} %`})}});
+        return await tr.translate(text);
+      }
+    }catch(e){log('traducteur de Chrome indisponible : '+e.message)}
+  }
+  const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|ar&q='+encodeURIComponent(text));
+  const j=await r.json();
+  if(+j.responseStatus!==200)throw new Error(j.responseDetails||'service indisponible');
+  return j.responseData.translatedText;
+}
+$('tr').onclick=async()=>{
+  const text=$('txt').value.trim();
+  if(!text){$('trmsg').textContent='Écrivez d’abord un message en français.';return}
+  noTrad();const mine=ticket;$('trmsg').textContent='Traduction…';
+  try{const ar=await toArabic(text);if(mine!==ticket)return;$('ar').textContent=ar;$('trad').hidden=false;$('trmsg').textContent=''}
+  catch(e){log('traduction : '+e.message);if(mine===ticket)$('trmsg').textContent='Traduction impossible pour le moment. Vérifiez la connexion internet.'}
+};
+$('keep').onclick=()=>{const ar=$('ar').textContent,i=free();S.msgs[i]=ar;S.colors[i]=S.colors[S.cur];S.cur=i;change()};
+$('replace').onclick=()=>{const ar=$('ar').textContent;$('txt').value=ar;edit(ar)};
+$('add').onclick=()=>{S.colors[S.msgs.push('')-1]='#ffff00';S.cur=S.msgs.length-1;change();$('txt').focus()};
 $('led').width=W*8;$('led').height=H*8;
-const edit=v=>{S.msgs[S.cur]=v;tabs();render();save();buttons()};
 $('txt').oninput=e=>edit(e.target.value);
 $('clear').onclick=()=>{$('txt').value='';edit('');$('txt').focus()};
-$('paste').onclick=async()=>{
-  try{const t=await navigator.clipboard.readText();if(!t)throw 0;$('txt').value=t;edit(t);say('Message collé.')}
-  catch(e){$('txt').focus();say('Restez appuyé dans la case, puis touchez « Coller ».')}
-};
 $('color').onchange=e=>{S.colors[S.cur]=e.target.value;save()};
 $('speed').value=S.speed;$('speed').oninput=e=>{S.speed=+e.target.value;save()};
 $('method').value=S.method;$('method').onchange=e=>{S.method=e.target.value;save()};
 $('connect').onclick=connect;$('send').onclick=send;
 $('copy').onclick=()=>navigator.clipboard.writeText(lines.join('\n')).catch(()=>{});
-if(!navigator.bluetooth){
-  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  $('need').hidden=false;$('need-ios').hidden=!ios;$('need-other').hidden=ios;
-  for(const id of['connect','send','help'])$(id).hidden=true;
+async function radio(){
+  if(!navigator.bluetooth){$('bt').textContent='⚠️ Ouvrez cette page avec Google Chrome';$('connect').disabled=true;return}
+  if(!navigator.bluetooth.getAvailability)return;
+  const show=ok=>{$('bt').textContent=ok?'✅ Bluetooth détecté':'⚠️ Pas de Bluetooth : voir « En cas de problème »'};
+  show(await navigator.bluetooth.getAvailability());
+  navigator.bluetooth.addEventListener?.('availabilitychanged',e=>show(e.value));
 }
-for(const b of document.querySelectorAll('.copyurl'))b.onclick=async()=>{
-  try{await navigator.clipboard.writeText(location.href);b.textContent='Adresse copiée ✓'}catch(e){$('url').textContent=location.href}
-};
-change();buttons();requestAnimationFrame(draw);
+change();radio();requestAnimationFrame(draw);
 </script></body></html>
