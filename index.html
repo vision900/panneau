@@ -251,17 +251,26 @@ function free(){
   if(i<0){i=S.msgs.push('')-1;S.colors[i]='#ffff00'}
   return i;
 }
+// si le traducteur de Chrome ne répond pas, on passe au service en ligne
+function chromeArabic(text,pair){
+  return new Promise((ok,no)=>{
+    let timer;const stop=new AbortController();
+    const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{stop.abort();no(new Error('pas de réponse'))},ms)};
+    arm(6000);
+    (async()=>{
+      if(await Translator.availability(pair)==='unavailable')throw new Error('langue indisponible');
+      const tr=await Translator.create({...pair,signal:stop.signal,monitor(m){m.addEventListener('downloadprogress',e=>{if(stop.signal.aborted)return;arm(20000);$('trmsg').textContent=`Première fois : téléchargement du traducteur ${Math.round(e.loaded*100)} %`})}});
+      return tr.translate(text);
+    })().then(v=>{clearTimeout(timer);ok(v)},e=>{clearTimeout(timer);no(e)});
+  });
+}
 async function toArabic(text){
   const pair={sourceLanguage:'fr',targetLanguage:'ar'};
   if('Translator' in self){
-    try{
-      if(await Translator.availability(pair)!=='unavailable'){
-        const tr=await Translator.create({...pair,monitor(m){m.addEventListener('downloadprogress',e=>{$('trmsg').textContent=`Première fois : téléchargement du traducteur ${Math.round(e.loaded*100)} %`})}});
-        return await tr.translate(text);
-      }
-    }catch(e){log('traducteur de Chrome indisponible : '+e.message)}
+    try{return await chromeArabic(text,pair)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
   }
-  const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|ar&q='+encodeURIComponent(text));
+  $('trmsg').textContent='Traduction en ligne…';
+  const r=await fetch('https://api.mymemory.translated.net/get?langpair=fr|ar&q='+encodeURIComponent(text),{signal:AbortSignal.timeout(10000)});
   const j=await r.json();
   if(+j.responseStatus!==200)throw new Error(j.responseDetails||'service indisponible');
   return j.responseData.translatedText;
