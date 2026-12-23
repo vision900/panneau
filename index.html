@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Messages du panneau LED</title>
-<link rel="manifest" href="app.webmanifest"><meta name="theme-color" content="#e8590c">
+<link rel="manifest" href="app.webmanifest"><meta name="theme-color" content="#35566f">
 <style>
 *{box-sizing:border-box}body{font:17px system-ui,sans-serif;margin:0;padding:24px;background:#f4f4f2;color:#161616}
 main{max-width:1180px;margin:auto}h1{font-size:28px;margin:0}h2{font-size:18px;margin:0 0 12px}
@@ -11,20 +11,20 @@ header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:s
 @media(max-width:780px){.cols{grid-template-columns:1fr}}
 section,details{background:#fff;border:1px solid #0002;border-radius:14px;padding:18px}details{margin-top:16px}
 button,textarea,input,select{font:inherit;color:inherit;background:#f7f7f5;border:1px solid #8888;border-radius:10px;padding:10px 14px}
-button{cursor:pointer}button:hover:enabled{border-color:#e8590c}button:disabled{opacity:.45;cursor:default}
+button{cursor:pointer}button:hover:enabled{border-color:#35566f}button:disabled{opacity:.45;cursor:default}
 #tabs{display:grid;gap:8px;margin-bottom:10px}
 .line{display:flex;gap:8px;align-items:center}.line input{width:22px;height:22px}#tabs button{flex:1;display:flex;gap:12px;text-align:left;min-height:46px;overflow-wrap:anywhere}
 #tabs b{opacity:.5;min-width:1.4em}#tabs span{flex:1}#tabs .vide{opacity:.45;font-style:italic}
-#tabs button[aria-pressed=true]{border:3px solid #e8590c;padding:8px 12px}
+#tabs button[aria-pressed=true]{border:3px solid #35566f;padding:8px 12px}
 textarea{width:100%;font-size:24px;resize:vertical}
 canvas{width:100%;background:#000;border-radius:10px;display:block;margin:16px 0}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0}
-#send{width:100%;min-height:64px;font-size:21px;font-weight:700;background:#e8590c;color:#fff;border:0}
+#send{width:100%;min-height:64px;font-size:21px;font-weight:700;background:#35566f;color:#fff;border:0}
 #status{font-weight:600;min-height:1.4em}
-#trad{border:2px dashed #e8590c;border-radius:12px;padding:12px;margin:10px 0}#ar{font-size:30px;text-align:right;margin:0 0 8px}
+#trad{border:2px dashed #35566f;border-radius:12px;padding:12px;margin:10px 0}#ar{font-size:30px;text-align:right;margin:0 0 8px}
 #bt{font-weight:600}#connect{font-weight:700;min-height:48px}
 summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto}li{margin:6px 0}
-@media(prefers-color-scheme:dark){body{background:#151515;color:#eee}section,details{background:#1e1e1e;border-color:#fff2}button,textarea,input,select{background:#2a2a2a}}
+@media(prefers-color-scheme:dark){body{background:#151515;color:#eee}section,details{background:#1e1e1e;border-color:#fff2}button,textarea,input,select{background:#2a2a2a}#tabs button[aria-pressed=true],button:hover:enabled{border-color:#8fb0c9}}
 [hidden]{display:none!important}
 </style></head><body><main>
 <header><h1>Messages du panneau</h1><div class="head"><span id="offline" role="status"></span><button id="install" hidden>Installer sur cet ordinateur</button><span id="bt" role="status"></span><button id="connect">Connecter le panneau</button></div></header>
@@ -39,7 +39,7 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 <p id="trmsg" role="status"></p>
 <canvas id="led"></canvas>
 <div class="row"><label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
-<label>Vitesse <input type="range" id="speed" min="4" max="20"></label></div>
+<label>Vitesse <input type="range" id="speed" min="4" max="50"></label></div>
 <button id="send" disabled>Envoyer au panneau</button>
 <p id="status" role="status"></p></section></div>
 <details><summary>❓ Comment ça marche ?</summary><ol>
@@ -161,7 +161,7 @@ function build(){
       ({strip,tw,rtl}=p);const n=colors.indexOf(p.color)+1;
       for(let o=0;o<W+tw;o+=2)fr.push(colors.length>1?scrollFrame(o).map(v=>v*n):scrollFrame(o));
     }
-    return programme(6,1,gif(fr,colors.length>1?colors:colors[0],delay*2),0,4);
+    return programme(6,1,gif(fr,colors.length>1?colors:colors[0],Math.round(200/S.speed)),0,4);
   }
   ({strip,tw,rtl}=parts[0]);
   // le panneau fait défiler lui-même des pages de la largeur de l'écran
@@ -254,7 +254,9 @@ async function send(){
 
 /* ---- écran ---- */
 function draw(ts){
-  if(ts-last>1000/S.speed-8){last=ts;off=(off+1)%total();
+  const step=1000/S.speed;
+  if(ts-last>=step-8){
+    const k=Math.max(1,Math.min(4,Math.round((ts-last)/step)));last=ts-last>5*step?ts:last+k*step;off=(off+k)%total();
     const g=$('led').getContext('2d'),v=view(off),p=v.pix;g.fillStyle='#000';g.fillRect(0,0,W*8,H*8);
     for(let i=0;i<p.length;i++){g.fillStyle=p[i]?v.color:'#222';g.beginPath();g.arc(i%W*8+4,(i/W|0)*8+4,3,0,7);g.fill()}
   }
