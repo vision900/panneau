@@ -34,7 +34,7 @@ summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;font-size:12px;m
 <div class="row"><button id="tr">Traduire en arabe</button><button id="tren">Traduire en anglais</button><button id="clear">Vider la case</button></div>
 <div id="trad" hidden><p id="ar" dir="rtl" lang="ar"></p>
 <div class="row"><button id="keep">Ajouter dans une case libre</button><button id="replace">Remplacer le texte français</button></div>
-<small id="note"></small></div>
+<small id="note"></small><br><small><a id="deepl" target="_blank" rel="noopener">Pas naturel ? Voir la traduction de DeepL</a>, puis copiez-la dans le message.</small></div>
 <p id="trmsg" role="status"></p>
 <canvas id="led"></canvas>
 <div class="row"><label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
@@ -290,7 +290,28 @@ function chromeTranslate(text,pair){
     })().then(v=>{clearTimeout(timer);ok(v)},e=>{clearTimeout(timer);no(e)});
   });
 }
+// annonces courantes, traduites par phrase entière
+const PHRASES=[
+['bienvenue','Welcome!','أهلا وسهلا'],
+['bienvenue à tous','Welcome, everyone!','أهلا وسهلا بالجميع'],
+['distribution en cours','Food distribution in progress','التوزيع جارٍ الآن'],
+['distribution ouverte','We are open','بدأ التوزيع'],
+['distribution terminée','Distribution is over','انتهى التوزيع'],
+['merci de patienter','Please wait','يرجى الانتظار'],
+['merci de respecter la file','Please wait in line','يرجى احترام الدور'],
+['merci et à bientôt','Thank you, see you soon','شكرا وإلى اللقاء'],
+['bonne journée','Have a nice day','يوم سعيد'],
+['bonne journée à tous','Have a nice day, everyone','نتمنى لكم يوما سعيدا'],
+['nous revenons bientôt',"We'll be back soon",'سنعود قريبا'],
+['repas chaud','Hot meals','وجبات ساخنة'],
+['café offert','Free coffee','قهوة مجانية'],
+['bonnes fêtes','Happy holidays','أعياد سعيدة'],
+['joyeux noël','Merry Christmas','عيد ميلاد مجيد'],
+['bonne année','Happy New Year','سنة سعيدة']];
+const key=t=>t.normalize('NFC').toLowerCase().replace(/[.!?,;:…]+/g,' ').replace(/\s+/g,' ').trim();
+const ready=(t,lang)=>{const p=PHRASES.find(p=>p[0]===key(t));return p&&p[lang==='en'?1:2]};
 async function translate(text,lang){
+  const fixed=ready(text,lang);if(fixed)return fixed;
   const pair={sourceLanguage:'fr',targetLanguage:lang};
   if('Translator' in self){
     try{return await chromeTranslate(text,pair)}catch(e){log('traducteur de Chrome indisponible : '+e.message)}
@@ -307,7 +328,7 @@ const translateTo=async lang=>{
   noTrad();const mine=ticket;$('trmsg').textContent='Traduction…';
   try{const out=await translate(text,lang);if(mine!==ticket)return;
     const box=$('ar');box.textContent=out;box.lang=lang;box.dir=lang==='ar'?'rtl':'ltr';box.style.textAlign=lang==='ar'?'right':'left';
-    $('note').textContent=`Traduction automatique : à faire relire par quelqu'un qui lit ${lang==='ar'?"l'arabe":"l'anglais"}.`;$('trad').hidden=false;$('trmsg').textContent=''}
+    $('note').textContent=`${ready(text,lang)?'Formule toute faite':'Traduction automatique'} : à faire relire par quelqu'un qui lit ${lang==='ar'?"l'arabe":"l'anglais"}.`;$('deepl').href=`https://www.deepl.com/translator#fr/${lang}/${encodeURIComponent(text)}`;$('trad').hidden=false;$('trmsg').textContent=''}
   catch(e){log('traduction : '+e.message);if(mine===ticket)$('trmsg').textContent='Traduction impossible pour le moment. Vérifiez la connexion internet.'}
 };
 $('tr').onclick=()=>translateTo('ar');$('tren').onclick=()=>translateTo('en');
