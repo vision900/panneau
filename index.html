@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Messages du panneau LED</title>
+<meta name="claude:search" content="Télécommande Bluetooth pour un panneau LED défilant de 128 sur 16. On choisit un des quatre messages, en français ou en arabe, on voit l'aperçu et on l'envoie au panneau.">
+<style>
+body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#f4f4f2;color:#161616}
+main{max-width:720px;margin:auto}
+@media(prefers-color-scheme:dark){body{background:#151515;color:#eee}textarea,input,select,button{background:#222;color:#eee}}
+textarea,input,select,button{font:inherit;border:1px solid #8888;border-radius:8px;padding:8px}
+canvas{width:100%;background:#000;border-radius:8px;display:block}
+.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+.tabs button{min-height:56px;overflow-wrap:anywhere}
+.tabs button[aria-pressed=true]{border:3px solid #e8590c}
+textarea{width:100%;box-sizing:border-box;font-size:20px}
+button:disabled{opacity:.45}.big{width:100%;min-height:56px;margin:6px 0;font-size:18px;font-weight:600}
+#send{background:#e8590c;color:#fff;border:0}
+#status{font-weight:600;min-height:1.4em}pre{white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto}
+#need{border:3px solid #e8590c;border-radius:12px;padding:0 12px;margin:12px 0;overflow-wrap:anywhere}.btn{display:inline-block;padding:10px 16px;border-radius:8px;background:#e8590c;color:#fff;font-weight:600;text-decoration:none}
+summary{padding:12px 0;cursor:pointer}
+.pair{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:6px 0 12px}.pair button{min-height:48px}
+button{touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent}li{margin:6px 0}h1{font-size:24px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+</style></head><body><main>
+<h1>Messages du panneau</h1>
+<div id="need" hidden>
+<div id="need-ios"><p><b>Sur iPhone, il faut une application gratuite.</b></p>
+<ol><li><a class="btn" href="https://apps.apple.com/app/id1492822055">Installer Bluefy</a></li>
+<li><button class="copyurl">Copier l'adresse de cette page</button></li>
+<li>Ouvrez <b>Bluefy</b> et collez l'adresse en haut.</li></ol></div>
+<div id="need-other"><p><b>Ouvrez cette page avec Chrome.</b></p><p><button class="copyurl">Copier l'adresse de cette page</button></p></div>
+<p id="url"></p></div>
+<details id="help"><summary>❓ Comment ça marche ?</summary>
+<ol>
+<li>Allumez le panneau et le Bluetooth.</li>
+<li>Touchez <b>Connecter le panneau</b>.</li>
+<li>Une petite liste s'ouvre : touchez le panneau (<b>iledcolor…</b>).</li>
+<li>Choisissez un message, puis <b>Envoyer</b>.</li>
+</ol>
+<p>Pour changer un message : <b>Effacer</b>, puis <b>Coller</b>.</p>
+</details>
+<button class="big" id="connect">1. Connecter le panneau</button>
+<div class="tabs" id="tabs"></div>
+<label for="txt">Message choisi</label>
+<textarea id="txt" rows="2" dir="auto" placeholder="Écrivez ou collez le message ici"></textarea>
+<div class="pair"><button id="paste">Coller</button><button id="clear">Effacer</button></div>
+<canvas id="led"></canvas>
+<button class="big" id="send" disabled>2. Envoyer au panneau</button>
+<p id="status" role="status"></p>
+<details><summary>Couleur et vitesse</summary>
+<div class="row">
+<label>Couleur <select id="color"><option value="#ffff00">Jaune</option><option value="#ff0000">Rouge</option><option value="#00ff00">Vert</option><option value="#00ffff">Cyan</option><option value="#0000ff">Bleu</option><option value="#ff00ff">Rose</option><option value="#ffffff">Blanc</option></select></label>
+<label>Vitesse <input type="range" id="speed" min="4" max="20"></label>
+</div></details>
+<details><summary>En cas de problème</summary>
+<p><b>Le panneau n'est pas dans la liste ?</b> Rapprochez-vous et fermez iLED Color sur les autres téléphones. Sur Android, activez aussi la localisation.</p>
+<p><label>Méthode d'envoi <select id="method"><option value="gif">A (normale)</option><option value="rgb">B (essai)</option><option value="c3">C (essai)</option></select></label></p>
+<p><label><input type="checkbox" id="all"> Montrer tous les appareils Bluetooth</label></p>
+<button id="copy">Copier le journal</button>
+<pre id="log"></pre></details>
+</main>
+<script>
+'use strict';
+const W=128,H=16,KEY='panneau-v2',$=id=>document.getElementById(id);
+let S={msgs:['Bienvenue à tous','أهلا وسهلا','Distribution en cours','Merci et à bientôt'],colors:['#ffff00','#00ff00','#00ffff','#ffffff'],cur:0,speed:10,method:'gif'};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---- dessin du texte ---- */
+let strip,tw,rtl,off=0,last=0;
+function render(){
+  const t=S.msgs[S.cur].replace(/\s+/g,' ').trim()||' ';
+  rtl=/^[^A-Za-zÀ-ÿ]*[\u0590-\u08FF]/.test(t);
+  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
+  const font=s=>`bold ${s}px Arial, sans-serif`;
+  x.font=font(100);const m=x.measureText(t);
+  const size=100*(H-1)/(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent||100);
+  x.font=font(size);const n=x.measureText(t);
+  tw=Math.max(1,Math.ceil(n.width)+2);c.width=tw;c.height=H;
+  x.font=font(size);x.direction=rtl?'rtl':'ltr';x.textAlign='left';x.fillStyle='#fff';
+  x.fillText(t,1,n.actualBoundingBoxAscent+.5);
+  const d=x.getImageData(0,0,tw,H).data;
+  strip=Array.from({length:tw*H},(_,i)=>d[i*4+3]>100?1:0);
+  off=0;
+}
+function frame(left){
+  const p=new Uint8Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=x-left;if(i>=0&&i<tw)p[y*W+x]=strip[y*tw+i]}
+  return p;
+}
+const scrollFrame=o=>frame(rtl?o-tw:W-o);
+
+/* ---- GIF ---- */
+function lzw(px){
+  const out=[];let acc=0,n=0,size=3,next=6,dict=new Map();
+  const put=c=>{acc|=c<<n;n+=size;while(n>=8){out.push(acc&255);acc>>>=8;n-=8}};
+  put(4);let cur=px[0];
+  for(let i=1;i<px.length;i++){
+    const k=px[i],key=cur*4+k,v=dict.get(key);
+    if(v!==undefined){cur=v;continue}
+    put(cur);
+    if(next<4096){dict.set(key,next++);if(next>(1<<size)&&size<12)size++}
+    else{put(4);dict=new Map();next=6;size=3}
+    cur=k;
+  }
+  put(cur);put(5);if(n)out.push(acc&255);return out;
+}
+const rgbOf=c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16));
+function gif(frames,color,delay){
+  const b=[],s=t=>{for(const c of t)b.push(c.charCodeAt(0))},u=v=>b.push(v&255,v>>8&255);
+  s('GIF89a');u(W);u(H);b.push(0xF1,0,0,0,0,0,...rgbOf(color),0,0,0,0,0,0,33,255,11);s('NETSCAPE2.0');b.push(3,1,0,0,0);
+  for(const f of frames){
+    b.push(33,249,4,4);u(delay);b.push(0,0,44);u(0);u(0);u(W);u(H);b.push(0,2);
+    const d=lzw(f);
+    for(let i=0;i<d.length;i+=255){const part=d.slice(i,i+255);b.push(part.length,...part)}
+    b.push(0);
+  }
+  b.push(59);return Uint8Array.from(b);
+}
+
+/* ---- protocole iledcolor ---- */
+const be16=v=>[v>>8&255,v&255],be32=v=>[v>>>24&255,v>>>16&255,v>>>8&255,v&255];
+function packet(cmd,payload){
+  const body=[0x54,cmd,...be16(payload.length+2),...payload];
+  return Uint8Array.from([...body,...be16(body.reduce((a,v)=>a+v,0)&0xFFFF)]);
+}
+function crc32c(data){
+  let c=0xFFFFFFFF;
+  for(const v of data){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^(0x82F63B78&-(c&1))}
+  return (c^0xFFFFFFFF)>>>0;
+}
+function programme(type,count,data,effect,stay){
+  const item=[0,0,0,0,...be16(W),...be16(H),0,0,0,type,...be16(count),effect,100,stay,0,100,0,0,0];
+  const rest=new Uint8Array(20+item.length+data.length);
+  rest.set([1,0,0,0],0);rest.set(item,20);rest.set(data,20+item.length);
+  const p=new Uint8Array(rest.length+4);p.set(be32(crc32c(rest)),0);p.set(rest,4);return p;
+}
+function pixels(f,color){
+  const [r,g,b]=rgbOf(color);
+  if(S.method==='rgb'){const o=new Uint8Array(f.length*3);f.forEach((v,i)=>{if(v)o.set([r,g,b],i*3)});return o}
+  const code=(r?4:0)|(g?2:0)|(b?1:0),o=new Uint8Array(f.length/2);
+  f.forEach((v,i)=>{if(v)o[i>>1]|=code<<(i%2?0:4)});return o;
+}
+function build(){
+  const color=S.colors[S.cur],delay=Math.round(100/S.speed);
+  if(S.method==='gif'){
+    const fr=[];for(let o=0;o<W+tw;o+=2)fr.push(scrollFrame(o));
+    return programme(6,1,gif(fr,color,delay*2),0,4);
+  }
+  // le panneau fait défiler lui-même des pages de la largeur de l'écran
+  const n=Math.ceil(tw/W),pages=[];
+  for(let k=0;k<n;k++)pages.push(pixels(frame(rtl?W*(k+1)-tw:-W*k),color));
+  const data=pages.flatMap(p=>Array.from(p));
+  if(n>1)for(let k=0;k<n;k++)data.push(...be16(100));
+  return programme(n>1?2:1,n,Uint8Array.from(data),rtl?2:1,0);
+}
+
+/* ---- Bluetooth ---- */
+const U=x=>`0000${x}-0000-1000-8000-00805f9b34fb`;
+let device,c1,c2,busy=false,waiting=null;
+const lines=[];
+function log(t){lines.push(new Date().toLocaleTimeString('fr-FR')+' '+t);if(lines.length>200)lines.shift();$('log').textContent=lines.join('\n')}
+const hex=a=>Array.from(a,v=>v.toString(16).padStart(2,'0')).join(' ');
+const say=t=>{$('status').textContent=t;log(t)};
+const linked=()=>!!(device&&device.gatt.connected&&c2);
+function buttons(){$('send').disabled=busy||!linked()||!S.msgs[S.cur].trim();$('connect').disabled=busy;$('connect').textContent=linked()?'Panneau connecté ✓':'1. Connecter le panneau'}
+function onNotify(e){
+  const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
+  log('reçu '+hex(d));
+  if(waiting&&d[0]===0x54&&d[1]===waiting.cmd){
+    if(d[1]===0&&(d.length<9||((d[4]<<24|d[5]<<16|d[6]<<8|d[7])>>>0)!==waiting.index))return;
+    waiting.done(d[1]===0?d[8]:d[4]);
+  }
+}
+function ask(char,bytes,cmd,index){
+  return new Promise((ok,no)=>{
+    const t=setTimeout(()=>{waiting=null;no(new Error('pas de réponse du panneau'))},5000);
+    waiting={cmd,index,done:s=>{clearTimeout(t);waiting=null;ok(s)}};
+    const w=char.properties.writeWithoutResponse?char.writeValueWithoutResponse(bytes):char.writeValueWithResponse(bytes);
+    w.catch(e=>{clearTimeout(t);waiting=null;no(e)});
+  });
+}
+async function open(){
+  const server=await device.gatt.connect(),service=await server.getPrimaryService(U('a950'));
+  c1=await service.getCharacteristic(U('a951'));const c=await service.getCharacteristic(U('a953'));
+  await c.startNotifications();c.addEventListener('characteristicvaluechanged',onNotify);
+  c2=await service.getCharacteristic(U('a952'));
+}
+async function connect(){
+  if(!navigator.bluetooth){say('Ce navigateur ne permet pas le Bluetooth. Utilisez Chrome (Android, Windows) ou Bluefy (iPhone).');return}
+  busy=true;buttons();
+  try{
+    const opts=$('all').checked?{acceptAllDevices:true}:{filters:[{namePrefix:'iledcolor'},{namePrefix:'iLedcolor'},{namePrefix:'iLEDcolor'}]};
+    opts.optionalServices=[U('a950')];
+    device=await navigator.bluetooth.requestDevice(opts);
+    device.addEventListener('gattserverdisconnected',()=>{c2=null;buttons();log('déconnecté')});
+    say('Connexion…');await open();say('Connecté à '+(device.name||'appareil sans nom'));
+  }catch(e){say(e.name==='NotFoundError'&&/cancel/i.test(e.message)?'Aucun panneau choisi.':'Connexion impossible : '+e.message)}
+  busy=false;buttons();
+}
+async function upload(data,size){
+  const id=Array.from(data.slice(0,4));
+  let st=await ask(c1,packet(6,[...id,...be32(data.length),0,0,0]),6);
+  if(st===3)return;
+  if(st===2)throw Object.assign(new Error('la mémoire du panneau est pleine'),{final:true});
+  if(st!==1)throw new Error('le panneau refuse le message (code '+st+')');
+  const n=Math.ceil(data.length/size);
+  for(let i=0;i<n;i++){
+    const part=data.slice(i*size,(i+1)*size);
+    st=await ask(c2,packet(0,[...be32(i),...be16(part.length),...part]),0,i);
+    if(st!==1)throw new Error('envoi interrompu (code '+st+')');
+    $('status').textContent=`Envoi… ${Math.round((i+1)*100/n)} %`;
+  }
+  st=await ask(c2,packet(1,[1]),1);
+  if(st!==1&&st!==3)throw new Error('le panneau n’a pas validé (code '+st+')');
+}
+async function send(){
+  busy=true;buttons();
+  const data=build(),sizes=[220,96,8];
+  log(`message ${S.cur+1}, méthode ${S.method}, ${data.length} octets`);
+  say('Envoi…');
+  for(let k=0;k<sizes.length;k++){
+    try{
+      if(!linked())await open();
+      await upload(data,sizes[k]);say('Envoyé ✓ Regardez le panneau.');break;
+    }catch(e){
+      log(`échec avec des paquets de ${sizes[k]} : ${e.message}`);
+      if(e.final||k===sizes.length-1){say('Échec : '+e.message);break}
+      device.gatt.disconnect();await new Promise(r=>setTimeout(r,800));
+      say('Nouvel essai, plus lentement…');
+    }
+  }
+  busy=false;buttons();
+}
+
+/* ---- écran ---- */
+function draw(ts){
+  if(ts-last>1000/(S.speed*2)){last=ts;off=(off+1)%(W+tw);
+    const g=$('led').getContext('2d'),p=scrollFrame(off);g.fillStyle='#000';g.fillRect(0,0,W*8,H*8);
+    for(let i=0;i<p.length;i++){g.fillStyle=p[i]?S.colors[S.cur]:'#222';g.beginPath();g.arc(i%W*8+4,(i/W|0)*8+4,3,0,7);g.fill()}
+  }
+  requestAnimationFrame(draw);
+}
+function tabs(){
+  $('tabs').replaceChildren(...S.msgs.map((m,i)=>{const b=document.createElement('button');b.textContent=m||'(vide)';b.dir='auto';b.setAttribute('aria-pressed',i==S.cur);b.onclick=()=>{S.cur=i;change()};return b}));
+}
+function change(){$('txt').value=S.msgs[S.cur];$('color').value=S.colors[S.cur];tabs();render();save();buttons()}
+$('led').width=W*8;$('led').height=H*8;
+const edit=v=>{S.msgs[S.cur]=v;tabs();render();save();buttons()};
+$('txt').oninput=e=>edit(e.target.value);
+$('clear').onclick=()=>{$('txt').value='';edit('');$('txt').focus()};
+$('paste').onclick=async()=>{
+  try{const t=await navigator.clipboard.readText();if(!t)throw 0;$('txt').value=t;edit(t);say('Message collé.')}
+  catch(e){$('txt').focus();say('Restez appuyé dans la case, puis touchez « Coller ».')}
+};
+$('color').onchange=e=>{S.colors[S.cur]=e.target.value;save()};
+$('speed').value=S.speed;$('speed').oninput=e=>{S.speed=+e.target.value;save()};
+$('method').value=S.method;$('method').onchange=e=>{S.method=e.target.value;save()};
+$('connect').onclick=connect;$('send').onclick=send;
+$('copy').onclick=()=>navigator.clipboard.writeText(lines.join('\n')).catch(()=>{});
+if(!navigator.bluetooth){
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  $('need').hidden=false;$('need-ios').hidden=!ios;$('need-other').hidden=ios;
+  for(const id of['connect','send','help'])$(id).hidden=true;
+}
+for(const b of document.querySelectorAll('.copyurl'))b.onclick=async()=>{
+  try{await navigator.clipboard.writeText(location.href);b.textContent='Adresse copiée ✓'}catch(e){$('url').textContent=location.href}
+};
+change();buttons();requestAnimationFrame(draw);
+</script></body></html>
